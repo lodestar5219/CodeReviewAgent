@@ -1,0 +1,45 @@
+{
+  "profiles": {
+
+    "Review PR (Public Repo)": {
+      "commandName": "Project",
+      "commandLineArgs": "--owner microsoft --repo vscode --pr 12345 --model codellama:7b",
+      "environmentVariables": {
+        "DOTNET_ENVIRONMENT": "Development"
+      },
+      "dotnetRunMessages": true
+    },
+
+    "Review PR (Private Repo)": {
+      "commandName": "Project",
+      "commandLineArgs": "--owner YOUR_ORG --repo YOUR_REPO --pr YOUR_PR_NUMBER --model codellama:7b",
+      "environmentVariables": {
+        "DOTNET_ENVIRONMENT": "Development",
+        "CRA_GitHub__Token": "ghp_REPLACE_WITH_YOUR_TOKEN"
+      },
+      "dotnetRunMessages": true
+    },
+
+    "Review PR + Post Comment": {
+      "commandName": "Project",
+      "commandLineArgs": "--owner YOUR_ORG --repo YOUR_REPO --pr YOUR_PR_NUMBER --post-comments",
+      "environmentVariables": {
+        "DOTNET_ENVIRONMENT": "Development",
+        "CRA_GitHub__Token": "ghp_REPLACE_WITH_YOUR_TOKEN"
+      },
+      "dotnetRunMessages": true
+    },
+
+    "Review PR (Custom Ollama URL)": {
+      "commandName": "Project",
+      "commandLineArgs": "--owner YOUR_ORG --repo YOUR_REPO --pr YOUR_PR_NUMBER --ollama-url http://localhost:11434",
+      "environmentVariables": {
+        "DOTNET_ENVIRONMENT": "Development",
+        "CRA_GitHub__Token": "ghp_REPLACE_WITH_YOUR_TOKEN",
+        "CRA_Ollama__Model": "codellama:13b"
+      },
+      "dotnetRunMessages": true
+    }
+
+  }
+}

@@ -1,0 +1,66 @@
+version: '3.9'
+
+services:
+  # ── Ollama LLM Server ────────────────────────────────────────────────
+  ollama:
+    image: ollama/ollama:latest
+    container_name: ollama
+    restart: unless-stopped
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    environment:
+      - OLLAMA_KEEP_ALIVE=24h
+      - OLLAMA_NUM_PARALLEL=2
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [ gpu ]   # Remove if no GPU
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:11434/api/tags" ]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+  # ── Model Puller (runs once) ─────────────────────────────────────────
+  ollama-pull:
+    image: ollama/ollama:latest
+    container_name: ollama-pull
+    depends_on:
+      ollama:
+        condition: service_healthy
+    entrypoint: /bin/sh
+    command: >
+      -c "ollama pull codellama:13b && ollama pull codellama:7b && echo 'Models ready.'"
+    environment:
+      - OLLAMA_HOST=http://ollama:11434
+    restart: "no"
+
+  # ── Code Review Agent ────────────────────────────────────────────────
+  agent:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: code-review-agent
+    depends_on:
+      ollama:
+        condition: service_healthy
+    volumes:
+      - ./reports:/app/reports
+      - ./appsettings.json:/app/appsettings.json:ro
+    environment:
+      - CRA_Ollama__BaseUrl=http://ollama:11434
+      - CRA_Ollama__Model=codellama:13b
+      - CRA_GitHub__Token=${GITHUB_TOKEN}
+      - CRA_Review__PostCommentsToPR=${POST_COMMENTS:-false}
+      - CRA_Review__ReportsDirectory=/app/reports
+    profiles:
+      - review   # Only start with: docker compose --profile review up agent
+
+volumes:
+  ollama_data:

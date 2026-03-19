@@ -1,0 +1,129 @@
+name: Code Review Agent CI
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: 'PR number to review'
+        required: true
+      owner:
+        description: 'GitHub owner'
+        required: true
+      repo:
+        description: 'Repository name'
+        required: true
+
+jobs:
+  # ── Build & Test ──────────────────────────────────────────────────────
+  build-test:
+    name: Build & Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Restore dependencies
+        run: dotnet restore
+
+      - name: Build
+        run: dotnet build --no-restore --configuration Release
+
+      - name: Run tests
+        run: dotnet test --no-build --configuration Release --verbosity normal \
+          --collect:"XPlat Code Coverage" \
+          --results-directory ./coverage
+
+      - name: Upload coverage
+        uses: codecov/codecov-action@v4
+        with:
+          directory: ./coverage
+
+  # ── Docker Build ──────────────────────────────────────────────────────
+  docker:
+    name: Docker Build
+    runs-on: ubuntu-latest
+    needs: build-test
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build Docker image
+        run: docker build -t code-review-agent:latest .
+
+  # ── Manual PR Review ──────────────────────────────────────────────────
+  review-pr:
+    name: Review PR with AI
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Setup Ollama
+        run: |
+          curl -fsSL https://ollama.ai/install.sh | sh
+          ollama serve &
+          sleep 5
+          ollama pull codellama:13b
+
+      - name: Run Code Review Agent
+        env:
+          CRA_GitHub__Token: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          dotnet run --project src/CodeReviewAgent -- \
+            --owner "${{ github.event.inputs.owner }}" \
+            --repo  "${{ github.event.inputs.repo }}" \
+            --pr    "${{ github.event.inputs.pr_number }}" \
+            --post-comments
+
+      - name: Upload review report
+        uses: actions/upload-artifact@v4
+        with:
+          name: code-review-report
+          path: reports/*.md
+
+  # ── Auto-Review on PR Open ────────────────────────────────────────────
+  auto-review:
+    name: Auto Review New PRs
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Build
+        run: dotnet build --configuration Release
+
+      - name: Setup Ollama
+        run: |
+          curl -fsSL https://ollama.ai/install.sh | sh
+          ollama serve &
+          sleep 10
+          ollama pull codellama:7b
+
+      - name: Review PR
+        env:
+          CRA_GitHub__Token: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          dotnet run --project src/CodeReviewAgent --configuration Release -- \
+            --owner "${{ github.repository_owner }}" \
+            --repo  "${{ github.event.repository.name }}" \
+            --pr    "${{ github.event.pull_request.number }}" \
+            --model "codellama:7b" \
+            --post-comments
